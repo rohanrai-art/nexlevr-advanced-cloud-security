@@ -1,0 +1,33 @@
+name: Automated DB Backup
+
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Run pg_dump backup
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "DATABASE_URL secret not set; skipping live dump (dry run)."
+            exit 0
+          fi
+          TIMESTAMP=$(date +%Y-%m-%d_%H-%M)
+          pg_dump "$DATABASE_URL" | gzip > "backup_${TIMESTAMP}.sql.gz"
+
+      - name: Upload Backup Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup
+          path: backup_*.sql.gz
+          if-no-files-found: ignore
+          retention-days: 30
